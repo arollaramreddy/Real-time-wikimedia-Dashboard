@@ -1,75 +1,28 @@
 # StreamingETL - Real-Time Wikimedia Lakehouse Dashboard
 
-I built StreamingETL to demonstrate how a real production-style data engineering
-platform is designed from ingestion to analytics. Instead of using static sample
-files, this project consumes live Wikimedia recent-change events, processes them
-through a streaming pipeline, stores them in a medallion lakehouse, applies data
-quality checks, and serves curated analytics through a dashboard.
+StreamingETL is an end-to-end streaming data platform for Wikimedia recent
+change events. It ingests live events, buffers them in Kafka, processes them
+with Spark, stores them in Azure Data Lake Storage using a medallion lakehouse
+layout, orchestrates transformations with Airflow, and serves curated Gold data
+through a Streamlit dashboard.
 
-The goal was not just to build a working pipeline. The goal was to show that I
-can think like a data engineer: design reliable data flow, preserve raw data,
-separate Bronze/Silver/Gold layers, automate transformations, validate data,
-containerize services, and provision cloud infrastructure with Terraform.
+The repository includes local Docker Compose runtime, Spark transformation jobs,
+data quality checks, Airflow orchestration, dashboard code, Kubernetes manifests,
+and Terraform infrastructure for Azure.
 
-## Why I Built This
+## Overview
 
-Modern data platforms need more than a script that moves data from one place to
-another. They need streaming ingestion, fault tolerance, clean storage layers,
-quality controls, orchestration, reproducible infrastructure, and a useful
-serving layer for analytics.
+The pipeline follows a production-style lakehouse flow:
 
-I built this project to practice and demonstrate those skills in one complete
-system:
-
-- Ingest real live events from Wikimedia instead of using static demo data.
-- Use Kafka to decouple producers and consumers.
-- Use Spark Structured Streaming to write raw events into a Bronze lake layer.
-- Build Silver data with cleaning, validation, deduplication, and quarantine.
-- Build Gold dimensional tables and dashboard-ready aggregates.
-- Orchestrate refreshes with Airflow.
-- Visualize curated data with Streamlit and Redis caching.
-- Provision Azure infrastructure using Terraform.
-- Package the platform with Docker and Docker Compose for local development.
-
-## What I Achieved
-
-By building this project, I achieved the following:
-
-| Achievement | What It Shows |
-| --- | --- |
-| Built an end-to-end streaming pipeline | I can connect source ingestion, messaging, processing, storage, orchestration, and dashboard layers. |
-| Used real Wikimedia event data | I can work with live, semi-structured data instead of only controlled sample files. |
-| Implemented a medallion lakehouse design | I understand Bronze, Silver, Gold, and quarantine data layers. |
-| Added data quality controls | I handled schema checks, null checks, deduplication, late-arriving data, and bad-record isolation. |
-| Built Spark transformations | I can process streaming and batch lakehouse data with PySpark. |
-| Added Airflow orchestration | I can schedule and coordinate transformation and validation steps. |
-| Created a Streamlit analytics dashboard | I can serve curated data to users in an understandable way. |
-| Added Redis caching | I considered dashboard performance and repeated read patterns. |
-| Containerized the project | I can run a multi-service data stack locally with Docker Compose. |
-| Added Terraform infrastructure | I can provision Azure resources with infrastructure as code. |
-| Added CI/CD workflow structure | I can support automated testing, image builds, and cloud deployment steps. |
-
-## Interview Explanation
-
-A concise way to explain this project:
-
-> I built a real-time Wikimedia analytics platform that consumes live recent
-> change events, publishes them into Kafka, processes them with Spark, stores
-> them in Azure Data Lake Storage using Bronze/Silver/Gold lakehouse layers,
-> orchestrates transformations with Airflow, and serves Gold metrics through a
-> Streamlit dashboard. I also added Terraform to provision Azure storage, AKS,
-> ACR, and access wiring, so the project demonstrates both data engineering and
-> cloud infrastructure skills.
-
-The main engineering decisions were:
-
-- Kafka separates event ingestion from downstream processing.
-- Bronze keeps raw Kafka payloads so data can be replayed.
-- Silver stores cleaned and validated events.
-- Quarantine preserves bad records for debugging instead of dropping them.
-- Gold contains analytics-ready tables so the dashboard does not scan raw data.
-- Airflow coordinates recurring Silver and Gold refreshes.
-- Terraform makes the Azure infrastructure reproducible.
+- Wikimedia recent-change events are read from the public SSE stream.
+- Kafka decouples event producers from downstream Spark consumers.
+- Spark Structured Streaming writes raw Kafka records to the Bronze layer.
+- Batch Spark jobs clean, validate, deduplicate, and model the data.
+- Bad records are preserved in a quarantine layer.
+- Gold tables are optimized for dashboard and analytics use cases.
+- Airflow coordinates recurring transformation and validation steps.
+- Streamlit displays operational and analytical metrics.
+- Terraform provisions the Azure infrastructure foundation.
 
 ## Architecture
 
@@ -105,18 +58,17 @@ Airflow DAG --------------> Spark Bronze to Silver
 ## Data Flow
 
 1. `src/data_extraction/kafka_extraction.py` reads live Wikimedia recent-change
-   events and publishes them into Kafka.
+   events and publishes them to Kafka.
 2. `src/data_transformation/kafka_to_bronze.py` consumes Kafka messages with
-   Spark Structured Streaming and writes raw records to the Bronze layer.
+   Spark Structured Streaming and writes raw records to Bronze.
 3. `src/data_transformation/Spark_transformations.py` parses Bronze records,
    validates required fields, cleans data, deduplicates events, and writes valid
    rows to Silver.
-4. Bad or malformed records are written to the quarantine layer with quality
-   context so they can be investigated later.
+4. Invalid records are written to the quarantine layer with quality context.
 5. `src/data_transformation/silver_to_gold.py` builds Gold dimensional tables,
    fact tables, and dashboard aggregates.
 6. `src/data_visualization/gold_dashboard.py` reads Gold tables and serves the
-   analytics dashboard with optional Redis caching.
+   dashboard with optional Redis caching.
 
 ## Lakehouse Layers
 
@@ -126,6 +78,21 @@ Airflow DAG --------------> Spark Bronze to Silver
 | Silver | Cleaned, validated, deduplicated Wikimedia events | Parquet, partitioned by event date |
 | Quarantine | Rejected or malformed records with quality context | Parquet |
 | Gold | Star schema tables and dashboard aggregates | Parquet |
+
+## Features
+
+- Live ingestion from Wikimedia Recent Changes SSE.
+- Kafka producer and Kafka UI for local development.
+- Spark Structured Streaming ingestion into ADLS Gen2 paths.
+- Bronze, Silver, Gold, and quarantine lakehouse layers.
+- Schema validation, required-field checks, deduplication, and bad-record
+  isolation.
+- Airflow DAG for transformation and validation orchestration.
+- Streamlit dashboard backed by Gold tables.
+- Optional Redis cache for dashboard reads.
+- Docker Compose profiles for local streaming, Airflow, and dashboard services.
+- Terraform implementation for Azure resource provisioning.
+- GitHub Actions workflow for validation, image build, and optional cloud deploy.
 
 ## Tech Stack
 
@@ -141,6 +108,19 @@ Airflow DAG --------------> Spark Bronze to Silver
 | Local Runtime | Docker, Docker Compose, uv |
 | Infrastructure | Terraform, AzureRM, AKS, ACR, ADLS Gen2 |
 | CI/CD | GitHub Actions |
+
+## Repository Structure
+
+```text
+src/data_extraction        Wikimedia source reader and Kafka producer
+src/data_transformation    Spark jobs, lakehouse utilities, quality checks
+src/data_visualization     Streamlit dashboard, dashboard validation, Redis cache
+src/airflow/dags           Airflow DAG orchestration
+k8s                        Kubernetes manifests
+terraform                  Azure infrastructure as code
+docs                       Architecture notes, demo guide, operations runbook
+tests                      Unit and smoke checks
+```
 
 ## Terraform Infrastructure
 
@@ -164,29 +144,13 @@ Terraform creates:
 - Autoscaling AKS node pool from 2 to 6 nodes.
 - `AcrPull` access from AKS to ACR.
 
-Validation completed:
+Validate Terraform:
 
 ```bash
 terraform fmt -check -recursive terraform
-terraform init -backend=false
+cd terraform
+terraform init
 terraform validate
-uv run pytest tests/test_pipeline.py::TestTerraformFiles -v
-```
-
-Result: Terraform formatting, provider initialization, Terraform validation,
-and Terraform-specific tests passed.
-
-## Repository Structure
-
-```text
-src/data_extraction        Wikimedia source reader and Kafka producer
-src/data_transformation    Spark jobs, lakehouse utilities, quality checks
-src/data_visualization     Streamlit dashboard, dashboard validation, Redis cache
-src/airflow/dags           Airflow DAG orchestration
-k8s                        Kubernetes manifests currently present in the repo
-terraform                  Azure infrastructure as code
-docs                       Architecture notes, demo guide, operations runbook
-tests                      Unit and smoke checks
 ```
 
 ## Infrastructure Setup
@@ -258,7 +222,7 @@ AZURE_GOLD_CONTAINER_NAME
 AZURE_QUARANTINE_CONTAINER_NAME
 ```
 
-Default container names match the Terraform implementation:
+Default container names:
 
 ```text
 bronze
@@ -335,7 +299,7 @@ uv run streamlit run src/data_visualization/gold_dashboard.py
 
 ## Tests
 
-Run the Terraform checks:
+Run Terraform-specific tests:
 
 ```bash
 uv run pytest tests/test_pipeline.py::TestTerraformFiles -v
@@ -347,10 +311,6 @@ Run all tests:
 uv run pytest tests/ -v
 ```
 
-Current note: Terraform-specific tests pass. Some full-suite checks may fail if
-local Kafka dependencies are not installed or if Kubernetes manifests referenced
-by the test file are still being completed.
-
 ## CI/CD
 
 The GitHub Actions workflow is at:
@@ -359,9 +319,9 @@ The GitHub Actions workflow is at:
 .github/workflows/ci-cd.yml
 ```
 
-It installs dependencies, compiles Python files, runs tests, validates Docker
-Compose config, builds the app image, and includes optional ACR push and AKS
-deploy steps when Azure secrets are configured.
+The workflow installs dependencies, compiles Python files, runs tests, validates
+Docker Compose config, builds the app image, and includes optional ACR push and
+AKS deploy steps when Azure secrets are configured.
 
 Required GitHub secrets for the Azure deploy path:
 

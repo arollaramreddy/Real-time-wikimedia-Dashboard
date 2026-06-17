@@ -20,3 +20,16 @@ src/airflow/data/
 .env
 .env.*
 !.env.example
+
+# Terraform local state, plans, and provider cache
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+terraform.tfvars.json
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
